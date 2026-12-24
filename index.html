@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>شبیه‌ساز ربات شنونده — قفل منبع اولیه</title>
+  <title>شبیه‌ساز ربات شنونده — جهت‌دهی واقعی‌تر</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -101,7 +101,7 @@
       color: #e2e8f0;
       border: 1px solid #334155;
     }
-    .btn-locked {
+    .btn-track {
       background: #0f766e;
       color: #ecfdf5;
       border: 1px solid #14b8a6;
@@ -182,9 +182,9 @@
       <div class="control" id="thresholdControl" style="display:none;">
         <label>
           <span>حساسیت تشخیص شروع صدا</span>
-          <strong id="threshLabel">0.14</strong>
+          <strong id="threshLabel">0.10</strong>
         </label>
-        <input id="threshSlider" type="range" min="0.04" max="0.45" step="0.01" value="0.14" />
+        <input id="threshSlider" type="range" min="0.03" max="0.45" step="0.01" value="0.10" />
       </div>
 
       <div id="internalActions" class="actions">
@@ -194,14 +194,14 @@
 
       <div id="externalActions" class="actions" style="display:none;">
         <button id="micBtn" class="action btn-primary" type="button">روشن کردن میکروفون</button>
-        <button id="lockBtn" class="action btn-locked" type="button">قفل زاویه: روشن</button>
+        <button id="trackBtn" class="action btn-track" type="button">رفتار: پله‌ای</button>
       </div>
 
       <div id="status" class="status">
-        حالت: <b>داخلی</b> | قفل: <b>روشن</b> | صدا: <b>45°</b> | سر ربات: <b>0°</b>
+        حالت: <b>داخلی</b> | هدف: <b>45°</b> | سر ربات: <b>0°</b>
       </div>
       <div id="note" class="note">
-        در حالت خارجی، قفل زاویه به‌طور پیش‌فرض روشن است تا کشش صدا و پژواک باعث چرخش ۳۶۰ درجه نشود.
+        در حالت خارجی، «پله‌ای» با هر شروعِ صدا یک گام به سمت هدف می‌چرخد؛ «بازه» در محدوده ±60° حول زاویه مرجع واکنش می‌دهد؛ «ثابت» فقط به زاویه انتخابی می‌رود.
       </div>
     </div>
   </div>
@@ -226,7 +226,7 @@
     const emitBtn = document.getElementById("emitBtn");
     const sweepBtn = document.getElementById("sweepBtn");
     const micBtn = document.getElementById("micBtn");
-    const lockBtn = document.getElementById("lockBtn");
+    const trackBtn = document.getElementById("trackBtn");
     const levelText = document.getElementById("levelText");
     const levelFill = document.getElementById("levelFill");
     const statusEl = document.getElementById("status");
@@ -236,14 +236,18 @@
     const cy = 315;
     const orbitR = 215;
 
+    // رفتارهای حالت خارجی: "step" | "band" | "fixed"
+    const extModes = ["step", "band", "fixed"];
+    const extLabels = { step: "پله‌ای", band: "بازه ±60°", fixed: "ثابت" };
+
     let mode = "internal";
+    let extModeIndex = 0;
     let soundAngle = 45;
-    let lockedAngle = 45;
     let targetAngle = 45;
     let headAngle = 0;
+    let stepDir = 1;
     let noiseLevel = 0.15;
-    let speechThreshold = 0.14;
-    let lockAngleEnabled = true;
+    let speechThreshold = 0.10;
 
     let isDragging = false;
     let isSweeping = false;
@@ -271,12 +275,11 @@
       return a;
     }
 
-    function setSoundAngle(deg, syncLock = true) {
+    function setSoundAngle(deg, syncTarget = true) {
       soundAngle = Math.round(normAngle(deg));
       angleSlider.value = soundAngle;
       angleLabel.textContent = `${soundAngle}°`;
-      if (syncLock) {
-        lockedAngle = soundAngle;
+      if (syncTarget) {
         targetAngle = soundAngle;
       }
     }
@@ -344,11 +347,9 @@
         micData = new Uint8Array(analyser.fftSize);
 
         micActive = true;
-        lockedAngle = soundAngle;
-        targetAngle = lockedAngle;
         micBtn.textContent = "خاموش کردن میکروفون";
         micBtn.className = "action btn-danger";
-        noteEl.textContent = "میکروفون روشن است. زاویه مرجع قفل شده و فقط شروع صدای جدید موج می‌فرستد.";
+        noteEl.textContent = "میکروفون روشن است. با شروع صدا، سر ربات طبق رفتار انتخاب‌شده می‌چرخد.";
       } catch (err) {
         noteEl.textContent = "اجازه دسترسی به میکروفون داده نشد یا اتصال HTTPS برقرار نیست.";
       }
@@ -367,9 +368,10 @@
       micBtn.className = "action btn-primary";
     }
 
-    function updateLockUi() {
-      lockBtn.textContent = lockAngleEnabled ? "قفل زاویه: روشن" : "قفل زاویه: باز";
-      lockBtn.className = lockAngleEnabled ? "action btn-locked" : "action btn-secondary";
+    function updateTrackUi() {
+      const k = extModes[extModeIndex];
+      trackBtn.textContent = `رفتار: ${extLabels[k]}`;
+      trackBtn.className = k === "fixed" ? "action btn-secondary" : "action btn-track";
     }
 
     function setMode(nextMode) {
@@ -382,7 +384,7 @@
       thresholdControl.style.display = isExt ? "block" : "none";
       internalActions.style.display = isExt ? "none" : "grid";
       externalActions.style.display = isExt ? "grid" : "none";
-      angleTitle.textContent = isExt ? "زاویه مرجع صدای شما" : "زاویه منبع صدا";
+      angleTitle.textContent = isExt ? "زاویه مرجع / مرکز بازه" : "زاویه منبع صدا";
 
       isSweeping = false;
       sweepBtn.textContent = "چرخش آزمایشی صدا";
@@ -390,9 +392,6 @@
       if (!isExt) {
         stopMic();
         targetAngle = soundAngle;
-      } else {
-        lockedAngle = soundAngle;
-        targetAngle = lockedAngle;
       }
     }
 
@@ -436,13 +435,9 @@
       sweepBtn.textContent = isSweeping ? "توقف چرخش آزمایشی" : "چرخش آزمایشی صدا";
     });
     micBtn.addEventListener("click", () => (micActive ? stopMic() : startMic()));
-    lockBtn.addEventListener("click", () => {
-      lockAngleEnabled = !lockAngleEnabled;
-      if (lockAngleEnabled) {
-        lockedAngle = soundAngle;
-        targetAngle = lockedAngle;
-      }
-      updateLockUi();
+    trackBtn.addEventListener("click", () => {
+      extModeIndex = (extModeIndex + 1) % extModes.length;
+      updateTrackUi();
     });
 
     function readMicLevel() {
@@ -570,6 +565,8 @@
       const nowSec = now / 1000;
       lastTime = now;
 
+      const extBehavior = extModes[extModeIndex];
+
       if (mode === "internal") {
         if (isSweeping && !isDragging) {
           setSoundAngle(soundAngle + 55 * dt, true);
@@ -581,19 +578,27 @@
         const rawLevel = readMicLevel();
         voiceLevel += (rawLevel - voiceLevel) * Math.min(1, dt * 18);
 
-        // تشخیص شروع صدا (Onset) + رد کردن پژواک‌های ضعیف و نزدیک به هم
-        const risingEdge = voiceLevel - prevVoiceLevel > 0.035;
+        const risingEdge = voiceLevel - prevVoiceLevel > 0.025;
         const aboveThreshold = voiceLevel >= speechThreshold;
-        const holdOffPassed = nowSec - lastOnsetTime > 0.35;
-        const notWeakEcho = voiceLevel >= peakEnergy * 0.72 || nowSec - lastOnsetTime > 1.2;
+        const holdOffPassed = nowSec - lastOnsetTime > 0.28;
+        const notWeakEcho = voiceLevel >= peakEnergy * 0.65 || nowSec - lastOnsetTime > 1.0;
 
         if (aboveThreshold && risingEdge && holdOffPassed && notWeakEcho) {
           lastOnsetTime = nowSec;
           peakEnergy = Math.max(peakEnergy * 0.6, voiceLevel);
-          if (lockAngleEnabled) {
-            targetAngle = lockedAngle;
+
+          if (extBehavior === "fixed") {
+            targetAngle = soundAngle;
+          } else if (extBehavior === "step") {
+            const rel = normAngle(targetAngle - soundAngle);
+            if (Math.abs(rel) >= 60) stepDir *= -1;
+            targetAngle = normAngle(targetAngle + stepDir * 28);
+          } else if (extBehavior === "band") {
+            const offset = Math.sin(nowSec * 1.4) * 60;
+            targetAngle = normAngle(soundAngle + offset);
           }
-          triggerWave(lockAngleEnabled ? lockedAngle : soundAngle, Math.min(1, voiceLevel * 1.4));
+
+          triggerWave(targetAngle, Math.min(1, voiceLevel * 1.4));
         } else {
           peakEnergy = Math.max(0, peakEnergy - dt * 0.25);
         }
@@ -613,9 +618,8 @@
         if (waveRadius >= orbitR) activeWave = false;
       }
 
-      // گیت خطا (Deadband) برای جلوگیری از لرزش روی زاویه ثابت
       const diff = normAngle(targetAngle - headAngle);
-      if (Math.abs(diff) > 2) {
+      if (Math.abs(diff) > 1.5) {
         const maxStep = 220 * dt;
         headAngle = normAngle(headAngle + Math.sign(diff) * Math.min(Math.abs(diff), maxStep));
       }
@@ -631,21 +635,19 @@
       }
 
       const isExt = mode === "external";
-      const displayAngle = isExt && lockAngleEnabled ? lockedAngle : soundAngle;
-      drawSoundWave(displayAngle, waveRadius, isExt);
-      drawSoundSource(displayAngle, soundPulseStrength, isExt);
+      drawSoundWave(targetAngle, waveRadius, isExt);
+      drawSoundSource(soundAngle, soundPulseStrength, isExt);
       drawRobotHead(headAngle, soundPulseStrength);
 
       statusEl.innerHTML =
-        `حالت: <b>${isExt ? "خارجی" : "داخلی"}</b> | ` +
-        `قفل: <b>${lockAngleEnabled ? "روشن" : "باز"}</b> | ` +
-        `صدا: <b>${Math.round(displayAngle)}°</b> | ` +
+        `حالت: <b>${isExt ? "خارجی (" + extLabels[extBehavior] + ")" : "داخلی"}</b> | ` +
+        `هدف: <b>${Math.round(targetAngle)}°</b> | ` +
         `سر ربات: <b>${Math.round(headAngle)}°</b>`;
 
       requestAnimationFrame(frame);
     }
 
-    updateLockUi();
+    updateTrackUi();
     requestAnimationFrame(frame);
   </script>
 </body>
