@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>شبیه‌ساز ربات شنونده — جهت‌دهی واقعی‌تر</title>
+  <title>شبیه‌ساز ربات شنونده — قطب‌نمای زنده</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -65,6 +65,31 @@
       display: grid;
       gap: 12px;
     }
+    .compass-bar {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+    }
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .preset-btn {
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn.active {
+      border-color: #34d399;
+      background: #064e3b;
+      color: #ecfdf5;
+    }
     .control {
       background: #0f172a;
       border: 1px solid #1e293b;
@@ -96,15 +121,11 @@
     }
     .btn-primary { background: #2563eb; color: #fff; }
     .btn-danger { background: #b91c1c; color: #fff; }
+    .btn-compass { background: #0f766e; color: #ecfdf5; border: 1px solid #14b8a6; }
     .btn-secondary {
       background: #1e293b;
       color: #e2e8f0;
       border: 1px solid #334155;
-    }
-    .btn-track {
-      background: #0f766e;
-      color: #ecfdf5;
-      border: 1px solid #14b8a6;
     }
     .meter-wrap {
       background: #090d16;
@@ -155,6 +176,17 @@
     <canvas id="stage" width="600" height="600"></canvas>
 
     <div class="panel">
+      <div class="compass-bar">
+        <button id="compassBtn" class="action btn-compass" type="button">فعال‌سازی قطب‌نما</button>
+        <button id="zeroCompassBtn" class="action btn-secondary" type="button">صفر کردن جهت</button>
+      </div>
+
+      <div class="presets">
+        <button class="preset-btn" data-angle="-90" type="button">چپ (-90°)</button>
+        <button class="preset-btn" data-angle="0" type="button">بالا (0°)</button>
+        <button class="preset-btn" data-angle="90" type="button">راست (+90°)</button>
+      </div>
+
       <div class="meter-wrap">
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;">
           <span>سطح ورودی صدا</span>
@@ -165,10 +197,10 @@
 
       <div class="control">
         <label>
-          <span id="angleTitle">زاویه منبع صدا</span>
-          <strong id="angleLabel">45°</strong>
+          <span id="angleTitle">زاویه مرجع صدا (ثابت نسبت به زمین)</span>
+          <strong id="angleLabel">-90°</strong>
         </label>
-        <input id="angleSlider" type="range" min="-180" max="180" value="45" />
+        <input id="angleSlider" type="range" min="-180" max="180" value="-90" />
       </div>
 
       <div class="control" id="noiseControl">
@@ -181,27 +213,27 @@
 
       <div class="control" id="thresholdControl" style="display:none;">
         <label>
-          <span>حساسیت تشخیص شروع صدا</span>
-          <strong id="threshLabel">0.10</strong>
+          <span>آستانه تشخیص شروع صدا</span>
+          <strong id="threshLabel">0.12</strong>
         </label>
-        <input id="threshSlider" type="range" min="0.03" max="0.45" step="0.01" value="0.10" />
+        <input id="threshSlider" type="range" min="0.04" max="0.45" step="0.01" value="0.12" />
       </div>
 
       <div id="internalActions" class="actions">
-        <button id="emitBtn" class="action btn-primary" type="button">ایجاد صدا و چرخش سر</button>
+        <button id="emitBtn" class="action btn-primary" type="button">ارسال موج به مرکز</button>
         <button id="sweepBtn" class="action btn-secondary" type="button">چرخش آزمایشی صدا</button>
       </div>
 
       <div id="externalActions" class="actions" style="display:none;">
         <button id="micBtn" class="action btn-primary" type="button">روشن کردن میکروفون</button>
-        <button id="trackBtn" class="action btn-track" type="button">رفتار: پله‌ای</button>
+        <button id="resetHeadBtn" class="action btn-secondary" type="button">بازگشت سر به 0°</button>
       </div>
 
       <div id="status" class="status">
-        حالت: <b>داخلی</b> | هدف: <b>45°</b> | سر ربات: <b>0°</b>
+        حالت: <b>داخلی</b> | قطب‌نما: <b>خاموش</b> | ورود: <b>-90°</b> | سر: <b>0°</b>
       </div>
       <div id="note" class="note">
-        در حالت خارجی، «پله‌ای» با هر شروعِ صدا یک گام به سمت هدف می‌چرخد؛ «بازه» در محدوده ±60° حول زاویه مرجع واکنش می‌دهد؛ «ثابت» فقط به زاویه انتخابی می‌رود.
+        قطب‌نما را روشن کنید تا جهت واقعی گوشی روی صفحه نمایش داده شود و با چرخیدن گوشی، مرجع صدا در فضا حفظ شود.
       </div>
     </div>
   </div>
@@ -212,6 +244,9 @@
 
     const modeInternal = document.getElementById("modeInternal");
     const modeExternal = document.getElementById("modeExternal");
+    const compassBtn = document.getElementById("compassBtn");
+    const zeroCompassBtn = document.getElementById("zeroCompassBtn");
+    const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
     const angleSlider = document.getElementById("angleSlider");
     const noiseSlider = document.getElementById("noiseSlider");
     const threshSlider = document.getElementById("threshSlider");
@@ -226,40 +261,39 @@
     const emitBtn = document.getElementById("emitBtn");
     const sweepBtn = document.getElementById("sweepBtn");
     const micBtn = document.getElementById("micBtn");
-    const trackBtn = document.getElementById("trackBtn");
+    const resetHeadBtn = document.getElementById("resetHeadBtn");
     const levelText = document.getElementById("levelText");
     const levelFill = document.getElementById("levelFill");
     const statusEl = document.getElementById("status");
     const noteEl = document.getElementById("note");
 
     const cx = 300;
-    const cy = 315;
-    const orbitR = 215;
-
-    // رفتارهای حالت خارجی: "step" | "band" | "fixed"
-    const extModes = ["step", "band", "fixed"];
-    const extLabels = { step: "پله‌ای", band: "بازه ±60°", fixed: "ثابت" };
+    const cy = 310;
+    const orbitR = 220;
 
     let mode = "internal";
-    let extModeIndex = 0;
-    let soundAngle = 45;
-    let targetAngle = 45;
+    let worldSoundAngle = -90; // زاویه ثابت نسبت به مرجع قطب‌نما
+    let targetScreenAngle = -90;
     let headAngle = 0;
-    let stepDir = 1;
     let noiseLevel = 0.15;
-    let speechThreshold = 0.10;
+    let speechThreshold = 0.12;
+
+    // وضعیت قطب‌نما
+    let compassActive = false;
+    let rawHeading = 0;
+    let headingOffset = 0;
+    let smoothedHeading = 0;
 
     let isDragging = false;
     let isSweeping = false;
     let lastSoundTime = -10;
     let lastOnsetTime = -10;
-    let peakEnergy = 0;
     let prevVoiceLevel = 0;
     let voiceLevel = 0;
 
+    let incomingWaves = [];
     let soundPulseStrength = 0;
-    let waveRadius = 0;
-    let activeWave = false;
+
     let audioCtx = null;
     let micStream = null;
     let analyser = null;
@@ -274,25 +308,99 @@
       while (a < -180) a += 360;
       return a;
     }
+    function norm360(a) {
+      return ((a % 360) + 360) % 360;
+    }
 
-    function setSoundAngle(deg, syncTarget = true) {
-      soundAngle = Math.round(normAngle(deg));
-      angleSlider.value = soundAngle;
-      angleLabel.textContent = `${soundAngle}°`;
+    function effectiveHeading() {
+      return compassActive ? norm360(rawHeading - headingOffset) : 0;
+    }
+
+    function worldToScreenAngle(worldDeg) {
+      return normAngle(worldDeg - smoothedHeading);
+    }
+
+    function screenToWorldAngle(screenDeg) {
+      return normAngle(screenDeg + smoothedHeading);
+    }
+
+    function syncPresets() {
+      presetBtns.forEach((btn) => {
+        const val = Number(btn.dataset.angle);
+        btn.classList.toggle("active", Math.abs(normAngle(worldSoundAngle - val)) <= 3);
+      });
+    }
+
+    function setWorldSoundAngle(deg, syncTarget = true) {
+      worldSoundAngle = Math.round(normAngle(deg));
+      angleSlider.value = worldSoundAngle;
+      angleLabel.textContent = `${worldSoundAngle}°`;
       if (syncTarget) {
-        targetAngle = soundAngle;
+        targetScreenAngle = worldToScreenAngle(worldSoundAngle);
+      }
+      syncPresets();
+    }
+
+    function handleOrientation(e) {
+      let h = null;
+      if (typeof e.webkitCompassHeading === "number" && !Number.isNaN(e.webkitCompassHeading)) {
+        h = e.webkitCompassHeading;
+      } else if (typeof e.alpha === "number" && !Number.isNaN(e.alpha)) {
+        h = norm360(360 - e.alpha);
+      }
+      if (h !== null) {
+        rawHeading = h;
       }
     }
 
-    function triggerWave(deg, strength = 1) {
+    async function enableCompass() {
+      if (compassActive) {
+        window.removeEventListener("deviceorientation", handleOrientation);
+        compassActive = false;
+        smoothedHeading = 0;
+        compassBtn.textContent = "فعال‌سازی قطب‌نما";
+        compassBtn.className = "action btn-compass";
+        noteEl.textContent = "قطب‌نما خاموش شد.";
+        return;
+      }
+
+      if (typeof DeviceOrientationEvent === "undefined") {
+        noteEl.textContent = "سنسور قطب‌نما در این مرورگر در دسترس نیست.";
+        return;
+      }
+
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === "function") {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== "granted") {
+            noteEl.textContent = "مجوز دسترسی به قطب‌نما رد شد.";
+            return;
+          }
+        }
+        window.addEventListener("deviceorientation", handleOrientation, true);
+        compassActive = true;
+        compassBtn.textContent = "خاموش کردن قطب‌نما";
+        compassBtn.className = "action btn-danger";
+        noteEl.textContent = "قطب‌نما فعال است. جهت شمال (N) و زاویه گوشی روی دایره نمایش داده می‌شود.";
+      } catch (err) {
+        noteEl.textContent = "خطا در فعال‌سازی قطب‌نما (مطمئن شوید اتصال HTTPS است).";
+      }
+    }
+
+    function spawnIncomingWave(worldDeg, strength = 1, isExt = false) {
+      const jitter = mode === "internal" ? (Math.random() - 0.5) * 24 * noiseLevel : 0;
+      const screenAngle = worldToScreenAngle(normAngle(worldDeg + jitter));
+      incomingWaves.push({
+        angle: screenAngle,
+        radius: orbitR,
+        strength: Math.max(0.25, Math.min(1, strength)),
+        isExt
+      });
+      targetScreenAngle = screenAngle;
       soundPulseStrength = Math.max(soundPulseStrength, strength);
-      if (!activeWave) {
-        waveRadius = 18;
-        activeWave = true;
-      }
     }
 
-    function playInternalSound(deg, nowSec) {
+    function playInternalSound(worldDeg, nowSec) {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
 
@@ -308,7 +416,7 @@
 
       if (typeof audioCtx.createStereoPanner === "function") {
         const panner = audioCtx.createStereoPanner();
-        const rel = degToRad(normAngle(deg - headAngle));
+        const rel = degToRad(normAngle(worldToScreenAngle(worldDeg) - headAngle));
         panner.pan.value = Math.max(-1, Math.min(1, Math.sin(rel)));
         osc.connect(gain);
         gain.connect(panner);
@@ -322,9 +430,7 @@
       osc.stop(audioCtx.currentTime + 0.26);
 
       lastSoundTime = nowSec;
-      const jitter = (Math.random() - 0.5) * 34 * noiseLevel;
-      targetAngle = normAngle(deg + jitter);
-      triggerWave(deg, 1);
+      spawnIncomingWave(worldDeg, 1, false);
     }
 
     async function startMic() {
@@ -349,7 +455,7 @@
         micActive = true;
         micBtn.textContent = "خاموش کردن میکروفون";
         micBtn.className = "action btn-danger";
-        noteEl.textContent = "میکروفون روشن است. با شروع صدا، سر ربات طبق رفتار انتخاب‌شده می‌چرخد.";
+        noteEl.textContent = "میکروفون روشن است. با شروع صدا، موج از زاویه مرجع به‌سمت مرکز می‌آید.";
       } catch (err) {
         noteEl.textContent = "اجازه دسترسی به میکروفون داده نشد یا اتصال HTTPS برقرار نیست.";
       }
@@ -368,12 +474,6 @@
       micBtn.className = "action btn-primary";
     }
 
-    function updateTrackUi() {
-      const k = extModes[extModeIndex];
-      trackBtn.textContent = `رفتار: ${extLabels[k]}`;
-      trackBtn.className = k === "fixed" ? "action btn-secondary" : "action btn-track";
-    }
-
     function setMode(nextMode) {
       mode = nextMode;
       const isExt = mode === "external";
@@ -384,22 +484,22 @@
       thresholdControl.style.display = isExt ? "block" : "none";
       internalActions.style.display = isExt ? "none" : "grid";
       externalActions.style.display = isExt ? "grid" : "none";
-      angleTitle.textContent = isExt ? "زاویه مرجع / مرکز بازه" : "زاویه منبع صدا";
+      angleTitle.textContent = isExt
+        ? "زاویه مرجع صدای شما (ثابت نسبت به زمین)"
+        : "زاویه منبع صدا (ثابت نسبت به زمین)";
 
       isSweeping = false;
       sweepBtn.textContent = "چرخش آزمایشی صدا";
-
-      if (!isExt) {
-        stopMic();
-        targetAngle = soundAngle;
-      }
+      if (!isExt) stopMic();
+      targetScreenAngle = worldToScreenAngle(worldSoundAngle);
     }
 
     function updateAngleFromPointer(e) {
       const rect = canvas.getBoundingClientRect();
       const x = (e.clientX - rect.left) * (canvas.width / rect.width);
       const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-      setSoundAngle(radToDeg(Math.atan2(x - cx, cy - y)), true);
+      const screenDeg = radToDeg(Math.atan2(x - cx, cy - y));
+      setWorldSoundAngle(screenToWorldAngle(screenDeg), true);
     }
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -413,14 +513,31 @@
       if (isDragging) {
         isDragging = false;
         if (mode === "internal") {
-          playInternalSound(soundAngle, performance.now() / 1000);
+          playInternalSound(worldSoundAngle, performance.now() / 1000);
+        } else {
+          spawnIncomingWave(worldSoundAngle, 0.9, true);
         }
       }
     });
 
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const deg = Number(btn.dataset.angle);
+        setWorldSoundAngle(deg, true);
+        spawnIncomingWave(deg, 0.95, mode === "external");
+      });
+    });
+
+    compassBtn.addEventListener("click", enableCompass);
+    zeroCompassBtn.addEventListener("click", () => {
+      headingOffset = rawHeading;
+      smoothedHeading = 0;
+      noteEl.textContent = "جهت فعلی گوشی به‌عنوان 0° مرجع ثبت شد.";
+    });
+
     modeInternal.addEventListener("click", () => setMode("internal"));
     modeExternal.addEventListener("click", () => setMode("external"));
-    angleSlider.addEventListener("input", (e) => setSoundAngle(Number(e.target.value), true));
+    angleSlider.addEventListener("input", (e) => setWorldSoundAngle(Number(e.target.value), true));
     noiseSlider.addEventListener("input", (e) => {
       noiseLevel = Number(e.target.value);
       noiseLabel.textContent = noiseLevel.toFixed(2);
@@ -429,16 +546,13 @@
       speechThreshold = Number(e.target.value);
       threshLabel.textContent = speechThreshold.toFixed(2);
     });
-    emitBtn.addEventListener("click", () => playInternalSound(soundAngle, performance.now() / 1000));
+    emitBtn.addEventListener("click", () => playInternalSound(worldSoundAngle, performance.now() / 1000));
     sweepBtn.addEventListener("click", () => {
       isSweeping = !isSweeping;
       sweepBtn.textContent = isSweeping ? "توقف چرخش آزمایشی" : "چرخش آزمایشی صدا";
     });
     micBtn.addEventListener("click", () => (micActive ? stopMic() : startMic()));
-    trackBtn.addEventListener("click", () => {
-      extModeIndex = (extModeIndex + 1) % extModes.length;
-      updateTrackUi();
-    });
+    resetHeadBtn.addEventListener("click", () => { targetScreenAngle = 0; });
 
     function readMicLevel() {
       if (!micActive || !analyser || !micData) return 0;
@@ -451,17 +565,93 @@
       return Math.min(1, Math.sqrt(sumSq / micData.length) * 3.2);
     }
 
+    function drawCompassRing() {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // نشانگر شمال (N) که با چرخش گوشی در فضا ثابت می‌ماند
+      const northScreenRad = degToRad(-smoothedHeading) - Math.PI / 2;
+      const nx = Math.cos(northScreenRad) * (orbitR + 26);
+      const ny = Math.sin(northScreenRad) * (orbitR + 26);
+
+      ctx.fillStyle = "#f87171";
+      ctx.font = "700 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("N", nx, ny);
+
+      // تیک‌های درجه‌بندی دور قطب‌نما
+      for (let deg = 0; deg < 360; deg += 30) {
+        const rad = degToRad(deg - smoothedHeading) - Math.PI / 2;
+        const inner = deg % 90 === 0 ? orbitR - 8 : orbitR - 2;
+        const outer = orbitR + 8;
+        ctx.strokeStyle = deg === 0 ? "rgba(248, 113, 113, 0.85)" : "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = deg % 90 === 0 ? 2.5 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(rad) * inner, Math.sin(rad) * inner);
+        ctx.lineTo(Math.cos(rad) * outer, Math.sin(rad) * outer);
+        ctx.stroke();
+      }
+
+      // فلش کوچک بالای صفحه برای نشان دادن جهت جلوی گوشی
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.moveTo(0, -(orbitR + 18));
+      ctx.lineTo(-9, -(orbitR + 30));
+      ctx.lineTo(9, -(orbitR + 30));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawIncomingWaves() {
+      for (const w of incomingWaves) {
+        const rad = degToRad(w.angle) - Math.PI / 2;
+        const progress = 1 - w.radius / orbitR;
+        const alpha = Math.max(0, Math.min(1, (1 - progress * 0.75) * w.strength));
+
+        ctx.save();
+        ctx.strokeStyle = w.isExt
+          ? `rgba(52, 211, 153, ${alpha * 0.45})`
+          : `rgba(251, 146, 60, ${alpha * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * orbitR, cy + Math.sin(rad) * orbitR);
+        ctx.lineTo(cx + Math.cos(rad) * w.radius, cy + Math.sin(rad) * w.radius);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = w.isExt
+          ? `rgba(52, 211, 153, ${alpha})`
+          : `rgba(251, 146, 60, ${alpha})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, w.radius, rad - 0.36, rad + 0.36);
+        ctx.stroke();
+
+        const ex = cx + Math.cos(rad) * orbitR;
+        const ey = cy + Math.sin(rad) * orbitR;
+        ctx.fillStyle = w.isExt ? "#34d399" : "#fb923c";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     function drawRobotHead(angleDeg, pulse) {
       ctx.save();
       ctx.translate(cx, cy);
 
       ctx.fillStyle = "#1e293b";
       ctx.beginPath();
-      ctx.ellipse(0, 96, 92, 34, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 94, 88, 30, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#334155";
-      ctx.fillRect(-24, 48, 48, 34);
+      ctx.fillRect(-22, 46, 44, 32);
 
       ctx.save();
       ctx.rotate(degToRad(angleDeg));
@@ -470,7 +660,7 @@
         ctx.strokeStyle = `rgba(56, 189, 248, ${pulse * 0.7})`;
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(0, 0, 82 + (1 - pulse) * 20, 0, Math.PI * 2);
+        ctx.arc(0, 0, 78 + (1 - pulse) * 18, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -478,18 +668,18 @@
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(-94, -24, 22, 48, 9);
-      ctx.roundRect(72, -24, 22, 48, 9);
+      ctx.roundRect(-88, -22, 20, 44, 8);
+      ctx.roundRect(68, -22, 20, 44, 8);
       ctx.fill();
       ctx.stroke();
 
-      const headGrad = ctx.createRadialGradient(-22, -28, 12, 0, 0, 80);
+      const headGrad = ctx.createRadialGradient(-20, -24, 10, 0, 0, 72);
       headGrad.addColorStop(0, "#e2e8f0");
       headGrad.addColorStop(0.65, "#94a3b8");
       headGrad.addColorStop(1, "#475569");
       ctx.fillStyle = headGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.arc(0, 0, 68, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#cbd5e1";
@@ -497,26 +687,26 @@
 
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
-      ctx.roundRect(-48, -36, 96, 56, 24);
+      ctx.roundRect(-44, -34, 88, 52, 22);
       ctx.fill();
 
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath();
-      ctx.arc(-20, -10, 10, 0, Math.PI * 2);
-      ctx.arc(20, -10, 10, 0, Math.PI * 2);
+      ctx.arc(-18, -10, 9, 0, Math.PI * 2);
+      ctx.arc(18, -10, 9, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#f8fafc";
       ctx.beginPath();
-      ctx.arc(-23, -13, 3.5, 0, Math.PI * 2);
-      ctx.arc(17, -13, 3.5, 0, Math.PI * 2);
+      ctx.arc(-21, -13, 3, 0, Math.PI * 2);
+      ctx.arc(15, -13, 3, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath();
-      ctx.moveTo(0, -86);
-      ctx.lineTo(-12, -66);
-      ctx.lineTo(12, -66);
+      ctx.moveTo(0, -80);
+      ctx.lineTo(-11, -61);
+      ctx.lineTo(11, -61);
       ctx.closePath();
       ctx.fill();
 
@@ -524,83 +714,32 @@
       ctx.restore();
     }
 
-    function drawSoundSource(angleDeg, pulse, isExt) {
-      const rad = degToRad(angleDeg);
-      const sx = cx + Math.sin(rad) * orbitR;
-      const sy = cy - Math.cos(rad) * orbitR;
-
-      ctx.strokeStyle = isExt ? "rgba(52, 211, 153, 0.28)" : "rgba(251, 146, 60, 0.25)";
-      ctx.setLineDash([6, 6]);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = isExt ? "#34d399" : "#fb923c";
-      ctx.beginPath();
-      ctx.arc(sx, sy, 15 + pulse * 8, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = isExt ? "#a7f3d0" : "#fed7aa";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    function drawSoundWave(angleDeg, radius, isExt) {
-      if (!activeWave) return;
-      const rad = degToRad(angleDeg) - Math.PI / 2;
-      const alpha = Math.max(0, 1 - radius / orbitR);
-
-      ctx.strokeStyle = isExt ? `rgba(52, 211, 153, ${alpha})` : `rgba(251, 146, 60, ${alpha})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, rad - 0.5, rad + 0.5);
-      ctx.stroke();
-    }
-
     function frame(now) {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       const nowSec = now / 1000;
       lastTime = now;
 
-      const extBehavior = extModes[extModeIndex];
+      const isExt = mode === "external";
+      const targetHeading = effectiveHeading();
+      const hDiff = normAngle(targetHeading - smoothedHeading);
+      smoothedHeading = normAngle(smoothedHeading + hDiff * Math.min(1, dt * 10));
 
-      if (mode === "internal") {
+      if (!isExt) {
         if (isSweeping && !isDragging) {
-          setSoundAngle(soundAngle + 55 * dt, true);
-          if (nowSec - lastSoundTime > 0.55) {
-            playInternalSound(soundAngle, nowSec);
+          setWorldSoundAngle(worldSoundAngle + 55 * dt, true);
+          if (nowSec - lastSoundTime > 0.6) {
+            playInternalSound(worldSoundAngle, nowSec);
           }
         }
       } else if (micActive) {
         const rawLevel = readMicLevel();
         voiceLevel += (rawLevel - voiceLevel) * Math.min(1, dt * 18);
 
-        const risingEdge = voiceLevel - prevVoiceLevel > 0.025;
-        const aboveThreshold = voiceLevel >= speechThreshold;
-        const holdOffPassed = nowSec - lastOnsetTime > 0.28;
-        const notWeakEcho = voiceLevel >= peakEnergy * 0.65 || nowSec - lastOnsetTime > 1.0;
-
-        if (aboveThreshold && risingEdge && holdOffPassed && notWeakEcho) {
+        const risingEdge = voiceLevel - prevVoiceLevel > 0.03;
+        const holdOffPassed = nowSec - lastOnsetTime > 0.45;
+        if (voiceLevel >= speechThreshold && risingEdge && holdOffPassed) {
           lastOnsetTime = nowSec;
-          peakEnergy = Math.max(peakEnergy * 0.6, voiceLevel);
-
-          if (extBehavior === "fixed") {
-            targetAngle = soundAngle;
-          } else if (extBehavior === "step") {
-            const rel = normAngle(targetAngle - soundAngle);
-            if (Math.abs(rel) >= 60) stepDir *= -1;
-            targetAngle = normAngle(targetAngle + stepDir * 28);
-          } else if (extBehavior === "band") {
-            const offset = Math.sin(nowSec * 1.4) * 60;
-            targetAngle = normAngle(soundAngle + offset);
-          }
-
-          triggerWave(targetAngle, Math.min(1, voiceLevel * 1.4));
-        } else {
-          peakEnergy = Math.max(0, peakEnergy - dt * 0.25);
+          spawnIncomingWave(worldSoundAngle, Math.min(1, voiceLevel * 1.4), true);
         }
         prevVoiceLevel = voiceLevel;
       } else {
@@ -612,42 +751,55 @@
       levelText.textContent = `${pct}%`;
       levelFill.style.width = `${pct}%`;
 
-      soundPulseStrength = Math.max(0, soundPulseStrength - dt * 1.6);
-      if (activeWave) {
-        waveRadius += 440 * dt;
-        if (waveRadius >= orbitR) activeWave = false;
+      for (let i = incomingWaves.length - 1; i >= 0; i--) {
+        incomingWaves[i].radius -= 330 * dt;
+        if (incomingWaves[i].radius <= 66) {
+          incomingWaves.splice(i, 1);
+        }
       }
+      soundPulseStrength = Math.max(0, soundPulseStrength - dt * 1.5);
 
-      const diff = normAngle(targetAngle - headAngle);
-      if (Math.abs(diff) > 1.5) {
-        const maxStep = 220 * dt;
+      const diff = normAngle(targetScreenAngle - headAngle);
+      if (Math.abs(diff) > 2) {
+        const maxStep = 210 * dt;
         headAngle = normAngle(headAngle + Math.sign(diff) * Math.min(Math.abs(diff), maxStep));
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-      ctx.lineWidth = 1.5;
-      for (const r of [115, 165, orbitR]) {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 2;
+      for (const r of [118, 172, orbitR]) {
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      const isExt = mode === "external";
-      drawSoundWave(targetAngle, waveRadius, isExt);
-      drawSoundSource(soundAngle, soundPulseStrength, isExt);
+      drawCompassRing();
+
+      const refScreenRad = degToRad(worldToScreenAngle(worldSoundAngle)) - Math.PI / 2;
+      const rx = cx + Math.cos(refScreenRad) * orbitR;
+      const ry = cy + Math.sin(refScreenRad) * orbitR;
+      ctx.strokeStyle = isExt ? "#34d399" : "#fb923c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 13, 0, Math.PI * 2);
+      ctx.stroke();
+
+      drawIncomingWaves();
       drawRobotHead(headAngle, soundPulseStrength);
 
+      const headingDisp = compassActive ? `${Math.round(norm360(smoothedHeading))}°` : "خاموش";
       statusEl.innerHTML =
-        `حالت: <b>${isExt ? "خارجی (" + extLabels[extBehavior] + ")" : "داخلی"}</b> | ` +
-        `هدف: <b>${Math.round(targetAngle)}°</b> | ` +
-        `سر ربات: <b>${Math.round(headAngle)}°</b>`;
+        `حالت: <b>${isExt ? "خارجی" : "داخلی"}</b> | ` +
+        `قطب‌نما: <b>${headingDisp}</b> | ` +
+        `ورود: <b>${worldSoundAngle}°</b> | ` +
+        `سر: <b>${Math.round(headAngle)}°</b>`;
 
       requestAnimationFrame(frame);
     }
 
-    updateTrackUi();
+    syncPresets();
     requestAnimationFrame(frame);
   </script>
 </body>
