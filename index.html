@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>شبیه‌ساز درک فضایی صدا و چرخش سر ربات</title>
+  <style>
+    body { font-family: sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; text-align: center; }
+    canvas { background: #1b1f27; border-radius: 16px; width: 320px; height: 320px; max-width: 100%; touch-action: none; }
+    .controls { max-width: 360px; margin: 14px auto; display: grid; gap: 10px; }
+    button { padding: 10px; border: 0; border-radius: 10px; background: #2b6cb0; color: #fff; font-size: 15px; cursor: pointer; }
+    .stats { font-size: 14px; line-height: 1.8; color: #cbd5e0; }
+  </style>
+</head>
+<body>
+  <h3>شبیه‌ساز ربات شنونده</h3>
+  <canvas id="radar" width="320" height="320"></canvas>
+
+  <div class="controls">
+    <label>زاویه منبع صدا: <span id="angleLabel">0°</span>
+      <input id="angleSlider" type="range" min="-180" max="180" value="45" style="width:100%">
+    </label>
+    <label>سطح نویز محیط: <span id="noiseLabel">0.10</span>
+      <input id="noiseSlider" type="range" min="0" max="0.8" step="0.05" value="0.10" style="width:100%">
+    </label>
+    <button id="pingBtn">ارسال پالس صدا (Web Audio)</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <script>
+    const canvas = document.getElementById('radar');
+    const ctx = canvas.getContext('2d');
+    const angleSlider = document.getElementById('angleSlider');
+    const noiseSlider = document.getElementById('noiseSlider');
+    const angleLabel = document.getElementById('angleLabel');
+    const noiseLabel = document.getElementById('noiseLabel');
+    const stats = document.getElementById('stats');
+    const pingBtn = document.getElementById('pingBtn');
+
+    let targetAngle = Number(angleSlider.value); // درجه (-180 تا 180، 0 یعنی روبرو)
+    let estimatedAngle = targetAngle;
+    let headAngle = 0;       // زاویه فعلی سر ربات
+    const maxSpeed = 140;    // درجه بر ثانیه (محدودیت سرعت موتور)
+    let lastTime = performance.now();
+    let audioCtx = null;
+
+    function estimateDOA(trueAngle, noiseLevel) {
+      // شبیه‌سازی ساده ITD/ILD با خطای وابسته به نویز
+      const rad = (trueAngle * Math.PI) / 180;
+      const itdCue = Math.sin(rad);
+      const noisyCue = itdCue + (Math.random() * 2 - 1) * noiseLevel;
+      const clamped = Math.max(-1, Math.min(1, noisyCue));
+      let est = (Math.asin(clamped) * 180) / Math.PI;
+      if (Math.abs(trueAngle) > 90) est = trueAngle > 0 ? 180 - est : -180 - est;
+      return est;
+    }
+
+    function playSpatialBeep(angleDeg) {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+
+      osc.type = 'triangle';
+      osc.frequency.value = 660;
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+
+      const panVal = Math.sin((angleDeg * Math.PI) / 180);
+      if (panner) {
+        panner.pan.value = panVal;
+        osc.connect(panner).connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.26);
+
+      estimatedAngle = estimateDOA(angleDeg, Number(noiseSlider.value));
+    }
+
+    function shortestDiff(target, current) {
+      let diff = ((target - current + 540) % 360) - 180;
+      return diff;
+    }
+
+    function drawPolarLine(angleDeg, length, color, width = 2) {
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      const rad = ((angleDeg - 90) * Math.PI) / 180;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(rad) * length, cy + Math.sin(rad) * length);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // فرمان موتور به سمت زاویه تخمینی با محدودیت سرعت
+      const diff = shortestDiff(estimatedAngle, headAngle);
+      const step = Math.sign(diff) * Math.min(Math.abs(diff), maxSpeed * dt);
+      headAngle = ((headAngle + step + 540) % 360) - 180;
+
+      // رسم رادار
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      ctx.strokeStyle = '#334155';
+      [40, 85, 130].forEach(r => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); });
+
+      drawPolarLine(targetAngle, 130, '#f59e0b', 2.5);   // منبع صدا
+      drawPolarLine(estimatedAngle, 110, '#38bdf8', 2); // تخمین DOA
+      drawPolarLine(headAngle, 95, '#22c55e', 4);      // جهت سر ربات
+
+      stats.innerHTML =
+        `صدا: <b>${targetAngle.toFixed(0)}°</b> | تخمین: <b>${estimatedAngle.toFixed(0)}°</b> | سر ربات: <b>${headAngle.toFixed(0)}°</b>`;
+
+      requestAnimationFrame(loop);
+    }
+
+    angleSlider.addEventListener('input', () => {
+      targetAngle = Number(angleSlider.value);
+      angleLabel.textContent = `${targetAngle}°`;
+      estimatedAngle = estimateDOA(targetAngle, Number(noiseSlider.value));
+    });
+
+    noiseSlider.addEventListener('input', () => {
+      noiseLabel.textContent = Number(noiseSlider.value).toFixed(2);
+    });
+
+    pingBtn.addEventListener('click', () => playSpatialBeep(targetAngle));
+
+    estimatedAngle = estimateDOA(targetAngle, Number(noiseSlider.value));
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
